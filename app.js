@@ -109,7 +109,7 @@ const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 /* ---------- 儲存（含多分頁保護） ---------- */
 const KEY = 'bullyDocs.v1', REV = KEY + '.rev', CURK = 'bullyDocs.cur';
 const VERSION = 2;
-const blankSettings = () => ({ 學校全銜: '', 學校簡稱: '', 主管機關: '臺南市政府教育局', 副知機關: '臺南市政府教育局', 聯絡人: '', 聯絡電話: '', 審查地點: '', 處理地點: '', 字號字頭: '', 名冊: [], 停班日: [] });
+const blankSettings = () => ({ 學校全銜: '', 學校簡稱: '', 小組名稱: '防制校園霸凌因應小組', 主管機關: '臺南市政府教育局', 副知機關: '臺南市政府教育局', 聯絡人: '', 聯絡電話: '', 審查地點: '', 處理地點: '', 字號字頭: '', 名冊: [], 停班日: [] });
 const blankState = () => ({ v: VERSION, settings: blankSettings(), cases: [], current: null, step: {}, tpl: {}, lastExport: 0, lastChange: 0 });
 let S = blankState();
 let storageOK = true, baseRev = 0, pending = false, stale = false, saveTimer, curId = null;
@@ -120,7 +120,7 @@ const arr = (v) => (Array.isArray(v) ? v : []);
 
 function fixSettings(x) {
   const s = Object.assign(blankSettings(), obj(x));
-  ['學校全銜', '學校簡稱', '主管機關', '副知機關', '聯絡人', '聯絡電話', '審查地點', '處理地點', '字號字頭'].forEach((k) => { s[k] = str(s[k]); });
+  ['學校全銜', '學校簡稱', '小組名稱', '主管機關', '副知機關', '聯絡人', '聯絡電話', '審查地點', '處理地點', '字號字頭'].forEach((k) => { s[k] = str(s[k]); });
   s.名冊 = arr(s.名冊).filter((r) => r && typeof r === 'object').map((r) => ({ id: ID_RE.test(r.id) ? r.id : uid(), 編組職稱: str(r.編組職稱), 姓名: str(r.姓名), 職稱: str(r.職稱), 性別: ['女', '男'].includes(r.性別) ? r.性別 : '', 審查: !!r.審查 }));
   s.停班日 = arr(s.停班日).filter((r) => r && typeof r === 'object').map((r) => ({ 日期: str(r.日期), 說明: str(r.說明) }));
   s.範例 = !!s.範例;
@@ -141,9 +141,10 @@ function fixCase(c0, settings = S.settings) {
   }
   delete R.出席;
   if (Array.isArray(R.委員)) R.委員 = R.委員.filter((r) => r && typeof r === 'object').map((r) => ({ id: ID_RE.test(r.id) ? r.id : uid(), 編組職稱: str(r.編組職稱), 職稱: str(r.職稱), 性別: str(r.性別), 姓名: str(r.姓名), 出席: r.出席 !== false }));
-  c.函 = Object.assign({ 發文日期: '', 發文字號: '', 速別: '普通件', 密等: '密件', 附件: '', 附件不受理: '陳情書格式1份', 副本: '', 檔號: '', 保存年限: '', 承辦資訊: true, 送達方式: '', 送達日期: '' }, obj(c.函));
+  c.函 = Object.assign({ 發文日期: '', 發文字號: '', 速別: '普通件', 密等: '密件', 附件: '', 附件不受理: '陳情書格式1份', 附陳情書: true, 副本: '', 檔號: '', 保存年限: '', 承辦資訊: true, 送達方式: '', 送達日期: '' }, obj(c.函));
+  c.當事人 = arr(c.當事人).filter((x) => x && typeof x === 'object').map((x) => ({ 身分: ['行為人', '被行為人', '證人'].includes(x.身分) ? x.身分 : '被行為人', 姓名: str(x.姓名), 班級: str(x.班級) }));
   c.會議 = arr(c.會議).filter((m) => m && typeof m === 'object').map((m) => { const x = Object.assign(newMeeting(c, true), m); x.簽到 = arr(x.簽到).map((r) => ({ 身分別: str(r?.身分別), 姓名: str(r?.姓名) })); return x; });
-  c.訪談 = Object.assign({ 繳回期限: '', 收件日期: '', 地點: '', 受訪者: [] }, obj(c.訪談));
+  c.訪談 = Object.assign({ 繳回期限: '', 收件日期: '', 地點: '', 法定說明: true, 受訪者: [] }, obj(c.訪談));
   c.訪談.受訪者 = arr(c.訪談.受訪者).filter((p) => p && typeof p === 'object').map((p) => ({ 姓名: str(p.姓名), 身分: PARTY.includes(p.身分) ? p.身分 : '其他', 案號: str(p.案號), 日期: str(p.日期), 時間: str(p.時間) }));
   c.時程 = Object.assign({ 知悉: '', 通報: '', 組成: '', 會前會: '', 延長: 0, 調和成立: '', 報告完成: '', 委員會決議: '', 終局處理: '', 結果通知: '', 函報: '', 結果送達: '', 結案: '' }, obj(c.時程));
   c.時程.延長 = Math.max(0, Math.min(2, Number(c.時程.延長) || 0));
@@ -379,7 +380,17 @@ const STEP_VIEWS = {
       ${field('知悉時間', 'c:時程.知悉', { type: 'datetime-local', derive: 'report' })}
       ${field('校安通報時間', 'c:時程.通報', { type: 'datetime-local', note: '知悉後24小時內應完成校安通報（準則第17條）' })}
       ${field('備註（只存在網站，不會印出）', 'c:備註', { type: 'textarea', wide: 1, rows: 2 })}
-    </div><ul class="warns" data-w="basic"></ul>
+    </div>
+    <div class="sub-card"><h4>當事人</h4>
+      <p class="hint" style="margin:0 0 10px">填一次就好，「訪談通知單」可以一鍵帶入，一起產生通知單。</p>
+      ${c.當事人.length ? `<table class="t stack"><thead><tr><th>身分</th><th>姓名</th><th>班級座號（不會印出）</th><th></th></tr></thead><tbody>${c.當事人.map((x, i) => `<tr>
+        <td data-l="身分"><select aria-label="身分" data-b="c:當事人.${i}.身分" style="min-width:7em">${['行為人', '被行為人', '證人'].map((o) => `<option${x.身分 === o ? ' selected' : ''}>${o}</option>`).join('')}</select></td>
+        <td data-l="姓名"><input type="text" aria-label="姓名" data-b="c:當事人.${i}.姓名" value="${esc(x.姓名)}"></td>
+        <td data-l="班級座號"><input type="text" aria-label="班級座號" data-b="c:當事人.${i}.班級" value="${esc(x.班級)}" placeholder="例：801-05"></td>
+        <td><button class="iconbtn" type="button" title="刪除" aria-label="刪除第${i + 1}位當事人" data-act="delParty" data-i="${i}">×</button></td></tr>`).join('')}</tbody></table>` : ''}
+      <div class="row" style="margin-top:8px"><button class="btn small" type="button" data-act="addParty" data-v="行為人">＋ 行為人</button><button class="btn small" type="button" data-act="addParty" data-v="被行為人">＋ 被行為人</button><button class="btn small" type="button" data-act="addParty" data-v="證人">＋ 證人</button></div>
+    </div>
+    <ul class="warns" data-w="basic"></ul>
     <div class="gen"><button class="btn primary" type="button" data-step="review">下一步：審查小組會議</button></div></div>`,
 
   review: (c) => {
@@ -433,10 +444,13 @@ const STEP_VIEWS = {
       ${field('保存年限', 'c:函.保存年限', { note: '依學校文書規定，不確定可留空' })}
     </div>
     <div style="margin-top:12px">${check('在函的右上方列出承辦人與電話（取自學校設定）', 'c:函.承辦資訊')}</div>
-    <div class="sub-card"><h4>送達紀錄（不會印出）</h4><div class="grid">
+    <div class="sub-card"><h4>附件</h4>
+      ${rej ? check('一併產生附件：陳情書格式（檢舉人不服不受理時使用，準則第26條）', 'c:函.附陳情書') : '<p class="hint" style="margin:0">受理通知函依規定不需附件。</p>'}
+      <p class="hint" style="margin:8px 0 0">「陳情書」（給被行為人）與「申訴書」（給行為人）是終局處理後結果通知函的附件（表件 7-4、7-5），不在審查階段。</p></div>
+    <div class="sub-card"><h4>送達</h4><div class="grid">
       ${field('送達方式', 'c:函.送達方式', { type: 'select', opts: [['', '—'], '雙掛號', '親送簽收', '電子郵件', '其他'] })}
       ${field('檢舉人收受日期', 'c:函.送達日期', { type: 'date', derive: 'roc:c:函.送達日期' })}
-    </div><p class="hint" style="margin:8px 0 0">${rej ? '收受日期用來計算檢舉人30日陳情期間（準則第26條），請保留回執。' : '請保留送達證明（回執）。'}</p></div>
+    </div><p class="hint" style="margin:8px 0 0">選「親送簽收」時，函的最後會附上一頁「文件簽收紀錄表」。${rej ? '收受日期用來計算檢舉人30日陳情期間（準則第26條）。' : ''}</p></div>
     <ul class="warns" data-w="letter"></ul>
     <div class="gen"><button class="btn primary" type="button" data-gen="${key}">產生${DOCS[key].label}（Word）</button>${rej ? '<button class="btn" type="button" data-step="deadline">下一步：期限與結案</button>' : '<button class="btn" type="button" data-step="team">下一步：處理小組會議</button>'}</div></div>`;
   },
@@ -460,14 +474,15 @@ const STEP_VIEWS = {
     <div class="sub-card"><h4>受訪者 <span class="hint" style="margin:0;font-weight:400">${P.length} 人</span></h4>
       ${P.length ? `<table class="t stack"><thead><tr><th>姓名</th><th>身分（不會印出）</th><th>案號（併案時可改）</th><th>訪談日期</th><th>時間</th><th></th></tr></thead><tbody>
       ${P.map((p, i) => `<tr>
-        <td data-l="姓名"><input type="text" aria-label="姓名" data-b="c:訪談.受訪者.${i}.姓名" value="${esc(p.姓名)}"></td>
+        <td data-l="姓名"><input type="text" class="nm" aria-label="姓名" data-b="c:訪談.受訪者.${i}.姓名" value="${esc(p.姓名)}"></td>
         <td data-l="身分"><select aria-label="身分" data-b="c:訪談.受訪者.${i}.身分" style="min-width:7em">${PARTY.map((o) => `<option${p.身分 === o ? ' selected' : ''}>${o}</option>`).join('')}</select></td>
-        <td data-l="案號"><input type="text" aria-label="案號" data-b="c:訪談.受訪者.${i}.案號" value="${esc(p.案號)}" placeholder="${esc(c.案號 || '同本案')}"></td>
+        <td data-l="案號"><input type="text" class="cn" aria-label="案號" data-b="c:訪談.受訪者.${i}.案號" value="${esc(p.案號)}" placeholder="${esc(c.案號 || '同本案')}"></td>
         <td data-l="訪談日期"><input type="date" aria-label="訪談日期" data-b="c:訪談.受訪者.${i}.日期" value="${esc(p.日期)}"><span class="derive" data-d="wk:c:訪談.受訪者.${i}.日期"></span></td>
         <td data-l="時間"><input type="time" aria-label="時間" data-b="c:訪談.受訪者.${i}.時間" value="${esc(p.時間)}"></td>
         <td style="white-space:nowrap"><button class="btn small" type="button" data-gen="interview_notice" data-one="${i}">只產生此人</button><button class="iconbtn" type="button" title="刪除" aria-label="刪除第${i + 1}位受訪者" data-act="delPerson" data-i="${i}">×</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">尚未加入受訪者。</p>'}
-      <div class="row" style="margin-top:10px"><button class="btn" type="button" data-act="addPerson">＋ 新增受訪者</button><span class="hint" style="margin:0">新增時會沿用上一位的日期，時間往後 30 分鐘。</span></div>
+      <div class="row" style="margin-top:10px">${c.當事人.some((x) => x.姓名) ? `<button class="btn${P.length ? '' : ' primary'}" type="button" data-act="importParties">從案件資料帶入當事人（${c.當事人.filter((x) => x.姓名).length} 人）</button>` : ''}<button class="btn" type="button" data-act="addPerson">＋ 新增受訪者</button><span class="hint" style="margin:0">新增時會沿用上一位的日期，時間往後 30 分鐘。</span></div>
     </div>
+    <div style="margin-top:12px">${check('通知單加上「注意事項」：全程錄音錄影、未成年得由家長陪同、無正當理由不到場的效果、保密（準則第39、41條）', 'c:訪談.法定說明')}</div>
     <ul class="warns" data-w="interview"></ul>
     <div class="gen"><button class="btn primary" type="button" data-gen="interview_notice">產生全部 ${P.length} 份通知單（Word）</button></div></div>`;
   },
@@ -563,7 +578,8 @@ function build(key, c, opt = {}) {
     const F = c.函, R = c.審查, rej = REJECT.find((r) => r[0] === R.款次) || REJECT[0];
     need(s.學校全銜, '學校設定缺少「學校全銜」'); need(c.檢舉人姓名, '尚未填檢舉人姓名（案件資料）');
     needDate(c.檢舉日期, '接獲檢舉日期（案件資料）'); needDate(R.日期, '審查會議日期'); needDate(F.發文日期, '發文日期'); need(F.發文字號, '尚未填發文字號');
-    if (key === 'reject_letter') need(R.理由, '不受理須寫具體理由（到「審查小組會議」填寫）');
+    if (key === 'reject_letter') { need(R.理由, '不受理須寫具體理由（到「審查小組會議」填寫）'); if (!F.附陳情書) W.push('函的說明四寫「檢附陳情書格式1份」，但沒有勾選產生陳情書'); }
+    if (F.送達方式 === '親送簽收' && !F.送達日期) W.push('親送簽收：簽收紀錄表的日期會留白，可在簽收時手寫');
     const dl = addWorkdays(c.檢舉日期, 20);
     if (dateOK(F.發文日期) && dl && F.發文日期 > dl) W.push(`發文日期晚於接獲檢舉後第20個工作日（${roc(dl)}），已逾期`);
     if (dateOK(F.發文日期) && dateOK(R.日期) && F.發文日期 < R.日期) W.push('發文日期早於審查會議日期');
@@ -573,7 +589,8 @@ function build(key, c, opt = {}) {
       學校全銜: s.學校全銜, 承辦資訊: !!F.承辦資訊, 聯絡人: s.聯絡人, 聯絡電話: s.聯絡電話, 檔號: F.檔號, 保存年限: F.保存年限,
       檢舉人姓名: c.檢舉人姓名, 發文日期: roc(F.發文日期), 發文字號: F.發文字號, 速別: F.速別, 密等: F.密等,
       附件: key === 'reject_letter' ? F.附件不受理 : F.附件, 副本: F.副本, 案號: c.案號, 檢舉日期: roc(c.檢舉日期), 審查日期: roc(R.日期),
-      有地址: !!c.檢舉人地址, 檢舉人地址: c.檢舉人地址, 不受理款次: rej[0], 不受理事由: rej[1], 不受理理由: endDot(R.理由), 主管機關: s.主管機關 || '主管機關' } };
+      有地址: !!c.檢舉人地址, 檢舉人地址: c.檢舉人地址, 不受理款次: rej[0], 不受理事由: rej[1], 不受理理由: endDot(R.理由), 主管機關: s.主管機關 || '主管機關',
+      附陳情書: key === 'reject_letter' && !!F.附陳情書, 親送: F.送達方式 === '親送簽收', 簽收日期: roc(F.送達日期) } };
   }
   if (key === 'team_meeting') {
     const m = c.會議[opt.i]; const t = timeParts(m.時間);
@@ -608,9 +625,10 @@ function build(key, c, opt = {}) {
     if (A.some((a) => B.some((b) => a.日期 && a.日期 === b.日期 && Math.abs(mins(a) - mins(b)) < 60))) W.push('行為人與被行為人同一天訪談且間隔不到60分鐘，請安排不同候訪處，避免變相對質（準則第39條）');
     const one = opt.one != null && P[0] ? `_受訪者${P[0].i + 1}` : '';
     return { W, name: `${c.案號 || '未填案號'}_訪談工作通知單${one}`, data: {
-      學校簡稱: s.學校簡稱 || s.學校全銜, 學年度: schoolYearOf(P[0]?.p.日期), 學期: semesterOf(P[0]?.p.日期), 訪談地點: I.地點, 聯絡人: s.聯絡人, 聯絡電話: s.聯絡電話,
-      受訪者: P.map(({ p }) => { const t = timeParts(p.時間); return { 姓名: p.姓名, 案號: p.案號 || c.案號, 訪談日期: roc(p.日期), 訪談星期: wk(p.日期),
-        學年度: schoolYearOf(p.日期), 學期: semesterOf(p.日期), 時段: t.時段, 訪談時: t.時, 訪談分: t.分, 繳回時間: roc(I.繳回期限), 收件日期: roc(I.收件日期), 填寫年: rocYear(p.日期) || rocYear(isoToday()) }; }) } };
+      學校簡稱: s.學校簡稱 || s.學校全銜, 小組名稱: s.小組名稱 || '防制校園霸凌因應小組', 學年度: schoolYearOf(P[0]?.p.日期), 學期: semesterOf(P[0]?.p.日期), 訪談地點: I.地點, 聯絡人: s.聯絡人, 聯絡電話: s.聯絡電話, 法定說明: !!I.法定說明,
+      受訪者: P.map(({ p }) => { const t = timeParts(p.時間); const day = dateOK(p.日期) ? `${roc(p.日期)}（${wk(p.日期)}）` : '＿＿＿年＿＿月＿＿日（＿）';
+        return { 姓名: p.姓名, 案號: p.案號 || c.案號, 訪談日期: roc(p.日期), 訪談星期: wk(p.日期), 訪談時間: day + (t.時段 ? tmText(p.時間) : '＿＿午＿＿時＿＿分'),
+        學年度: schoolYearOf(p.日期), 學期: semesterOf(p.日期), 時段: t.時段, 訪談時: t.時, 訪談分: t.分, 繳回時間: dateOK(I.繳回期限) ? roc(I.繳回期限) : '＿＿月＿＿日', 收件日期: roc(I.收件日期), 填寫年: rocYear(p.日期) || rocYear(isoToday()) }; }) } };
   }
   throw new Error('unknown doc ' + key);
 }
@@ -795,6 +813,7 @@ function settingsHTML() {
   <div class="grid">
     ${field('學校全銜', 's:學校全銜', { req: 1, ph: '例：臺南市立○○高級中學' })}
     ${field('學校簡稱', 's:學校簡稱', { ph: '例：○○中學（通知單標題）' })}
+    ${field('訪談通知單上的小組名稱', 's:小組名稱', { note: '準則已改由處理小組負責調查，請依學校實際名稱填寫' })}
     ${field('主管機關（陳情受理機關）', 's:主管機關', { note: '市立學校為臺南市政府教育局' })}
     ${field('通知函副知機關', 's:副知機關')}
     ${field('承辦人／聯絡人', 's:聯絡人', { ph: '例：○○○組長' })}
@@ -851,6 +870,7 @@ function helpHTML() {
   <li>左上「新增案件」，填校安通報編號、檢舉日期、檢舉人、知悉時間。</li>
   <li>依序完成：審查小組會議 → 受理／不受理通知函 → 處理小組會議簽到表 → 訪談工作通知單。每一步按「產生 Word」即下載。</li>
   <li>「期限與結案」會依日期算出每個法定期限；按「加入行事曆」可匯入 Google 日曆或 Outlook，讓手機提醒。</li>
+  <li>不受理通知函會附上陳情書格式（準則第26條）；送達方式選「親送簽收」時，函後面會附文件簽收紀錄表。</li>
   <li>紅色提醒不會擋住產生，只提醒可能漏填或日期不合理之處。</li></ol>
   <h4>三個小組的關係</h4><ul>
   <li>防制委員會：學校常設，5至11人。</li>
@@ -925,7 +945,8 @@ function loadSample() {
   Object.assign(c.函, { 發文日期: back(5), 發文字號: '南範學字第1150000001號', 送達方式: '雙掛號', 送達日期: back(3) });
   c.時程.組成 = back(3);
   c.會議.push(Object.assign(newMeeting(c), { 類別: '會前', 日期: addWorkdays(today, 3), 時間: '09:00', 簽到: [{ 身分別: '處理小組委員', 姓名: '甲○○' }, { 身分別: '處理小組委員', 姓名: '乙○○' }, { 身分別: '處理小組委員', 姓名: '丙○○' }] }));
-  Object.assign(c.訪談, { 繳回期限: addWorkdays(today, 5), 地點: S.settings.處理地點, 受訪者: [{ 姓名: '範例學生甲', 身分: '檢舉人', 案號: '', 日期: addWorkdays(today, 8), 時間: '09:20' }, { 姓名: '範例學生乙', 身分: '被行為人', 案號: '', 日期: addWorkdays(today, 8), 時間: '10:30' }] });
+  c.當事人 = [{ 身分: '行為人', 姓名: '範例學生乙', 班級: '801-05' }, { 身分: '被行為人', 姓名: '範例學生甲', 班級: '801-12' }];
+  Object.assign(c.訪談, { 繳回期限: addWorkdays(today, 5), 地點: S.settings.處理地點, 受訪者: [{ 姓名: '範例學生甲', 身分: '被行為人', 案號: '', 日期: addWorkdays(today, 8), 時間: '09:20' }, { 姓名: '範例學生乙', 身分: '行為人', 案號: '', 日期: addWorkdays(today, 8), 時間: '10:30' }] });
   S.cases.push(c); S.step[c.id] = 'deadline'; setCurrent(c.id); save(true); renderSide(); renderMain();
   toast('已載入範例案件（學校與人名都是範例），可以看看期限，或直接產生 Word 試試', { ms: 7000 });
 }
@@ -965,6 +986,21 @@ document.addEventListener('click', async (e) => {
       const idx = S.cases.findIndex((x) => x.id === c.id); lastDeleted = { c: S.cases[idx], idx };
       S.cases.splice(idx, 1); setCurrent(S.cases[0]?.id || null); save(true); renderSide(); renderMain();
       toast(`已刪除案件「${c.案號 || '未填案號'}」`, { ms: 10000, label: '復原', action: () => { if (!lastDeleted) return; S.cases.splice(lastDeleted.idx, 0, lastDeleted.c); setCurrent(lastDeleted.c.id); lastDeleted = null; save(true); renderSide(); renderMain(); } });
+      break;
+    }
+    case 'addParty': c.當事人.push({ 身分: t.dataset.v || '被行為人', 姓名: '', 班級: '' }); save(); renderMain(); $$('[data-b^="c:當事人."][data-b$=".姓名"]').pop()?.focus(); break;
+    case 'delParty': {
+      const removed = c.當事人.splice(i, 1)[0]; save(); renderMain();
+      toast(`已刪除當事人「${removed.姓名 || '未填姓名'}」`, { ms: 8000, label: '復原', action: () => { c.當事人.splice(i, 0, removed); save(); renderMain(); } });
+      break;
+    }
+    case 'importParties': {
+      const P = c.訪談.受訪者; const have = new Set(P.map((x) => x.姓名).filter(Boolean));
+      const add = c.當事人.filter((x) => x.姓名 && !have.has(x.姓名));
+      if (!add.length) { toast('案件資料裡的當事人都已經在受訪者名單中'); break; }
+      let last = P[P.length - 1];
+      add.forEach((x) => { const p = { 姓名: x.姓名, 身分: x.身分, 案號: '', 日期: last ? last.日期 : (c.會議[c.會議.length - 1]?.日期 || ''), 時間: last ? addMinutes(last.時間, 30) : '' }; P.push(p); last = p; });
+      save(); renderMain(); toast(`已帶入 ${add.length} 位當事人，請確認每位的訪談時間`, { ms: 6000 });
       break;
     }
     case 'addMeeting': c.會議.push(newMeeting(c)); save(); renderMain(); $$('[data-meeting]').pop()?.scrollIntoView({ block: 'start' }); break;
