@@ -25,6 +25,13 @@ const isoToday = () => toISO(new Date());
 const dateOK = (s) => { const d = parseISO(s); return !!d && d.getFullYear() >= 2000 && d.getFullYear() <= 2100; };
 const roc = (s) => { const d = parseISO(s); return d ? `${d.getFullYear() - 1911}年${d.getMonth() + 1}月${d.getDate()}日` : ''; };
 const rocYear = (s) => { const d = parseISO(s); return d ? String(d.getFullYear() - 1911) : ''; };
+// 回執「填寫日期」的年份：家長填寫期間（收到通知～繳回期限）在同一年就自動帶入，跨年則留空讓家長手寫
+function fillYear(I, p) {
+  const from = dateOK(I.收件日期) ? I.收件日期 : isoToday();
+  const to = dateOK(I.繳回期限) ? I.繳回期限 : dateOK(p.日期) ? p.日期 : from;
+  const a = from <= to ? from : to;
+  return rocYear(a) === rocYear(to) ? rocYear(to) : '＿＿＿';
+}
 const wk = (s) => { const d = parseISO(s); return d ? WEEK[d.getDay()] : ''; };
 const rocW = (s) => (s ? `${roc(s)}（${wk(s)}）` : '');
 const rocDT = (s) => (s ? `${roc(s)} ${s.slice(11, 16)}` : '');
@@ -144,7 +151,7 @@ function fixCase(c0, settings = S.settings) {
   c.函 = Object.assign({ 發文日期: '', 發文字號: '', 速別: '普通件', 密等: '密件', 附件: '', 附件不受理: '陳情書格式1份', 附陳情書: true, 副本: '', 檔號: '', 保存年限: '', 承辦資訊: true, 送達方式: '', 送達日期: '' }, obj(c.函));
   c.當事人 = arr(c.當事人).filter((x) => x && typeof x === 'object').map((x) => ({ 身分: ['行為人', '被行為人', '證人'].includes(x.身分) ? x.身分 : '被行為人', 姓名: str(x.姓名), 班級: str(x.班級) }));
   c.會議 = arr(c.會議).filter((m) => m && typeof m === 'object').map((m) => { const x = Object.assign(newMeeting(c, true), m); x.簽到 = arr(x.簽到).map((r) => ({ 身分別: str(r?.身分別), 姓名: str(r?.姓名) })); return x; });
-  c.訪談 = Object.assign({ 繳回期限: '', 收件日期: '', 地點: '', 法定說明: true, 受訪者: [] }, obj(c.訪談));
+  c.訪談 = Object.assign({ 繳回期限: '', 收件日期: '', 地點: '', 法定說明: true, 簽收表: true, 受訪者: [] }, obj(c.訪談));
   c.訪談.受訪者 = arr(c.訪談.受訪者).filter((p) => p && typeof p === 'object').map((p) => ({ 姓名: str(p.姓名), 身分: PARTY.includes(p.身分) ? p.身分 : '其他', 案號: str(p.案號), 日期: str(p.日期), 時間: str(p.時間) }));
   c.時程 = Object.assign({ 知悉: '', 通報: '', 組成: '', 會前會: '', 延長: 0, 調和成立: '', 報告完成: '', 委員會決議: '', 終局處理: '', 結果通知: '', 函報: '', 結果送達: '', 結案: '' }, obj(c.時程));
   c.時程.延長 = Math.max(0, Math.min(2, Number(c.時程.延長) || 0));
@@ -465,7 +472,8 @@ const STEP_VIEWS = {
   interview: (c) => {
     const P = c.訪談.受訪者;
     return `<div class="card"><h3 tabindex="-1">調查訪談工作通知單</h3>
-    <p class="hint">每位受訪者一份（通知單＋家長回執聯＋文件簽收紀錄表），全部合併成一個 Word 檔，也可以只產生某一位。學年度與學期依訪談日期自動判斷。</p>
+    <p class="hint">每位受訪者一頁（通知單＋陪同出席回執聯），全部合併成一個 Word 檔，最後附一張列出所有受訪者的文件簽收紀錄表；也可以只產生某一位。學年度與學期依訪談日期自動判斷，回執的填寫年份依繳回期限自動帶入。</p>
+    <p class="hint">通知單使用免費的「芫荽」字體。列印的電腦若還沒安裝，Word 會先用其他字體代替；請到 <a href="https://github.com/ButTaiwan/iansui" target="_blank" rel="noopener noreferrer">github.com/ButTaiwan/iansui</a> 下載安裝。</p>
     <div class="grid">
       ${field('回執繳回期限', 'c:訪談.繳回期限', { type: 'date', req: 1, derive: 'roc:c:訪談.繳回期限' })}
       ${field('簽收紀錄表日期', 'c:訪談.收件日期', { type: 'date', derive: 'roc:c:訪談.收件日期', note: '留空可在紙本上手寫' })}
@@ -482,7 +490,8 @@ const STEP_VIEWS = {
         <td style="white-space:nowrap"><button class="btn small" type="button" data-gen="interview_notice" data-one="${i}">只產生此人</button><button class="iconbtn" type="button" title="刪除" aria-label="刪除第${i + 1}位受訪者" data-act="delPerson" data-i="${i}">×</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">尚未加入受訪者。</p>'}
       <div class="row" style="margin-top:10px">${c.當事人.some((x) => x.姓名) ? `<button class="btn${P.length ? '' : ' primary'}" type="button" data-act="importParties">從案件資料帶入當事人（${c.當事人.filter((x) => x.姓名).length} 人）</button>` : ''}<button class="btn" type="button" data-act="addPerson">＋ 新增受訪者</button><span class="hint" style="margin:0">新增時會沿用上一位的日期，時間往後 30 分鐘。</span></div>
     </div>
-    <div style="margin-top:12px">${check('通知單加上「注意事項」：全程錄音錄影、未成年得由家長陪同、無正當理由不到場的效果、保密（準則第39、41條）', 'c:訪談.法定說明')}</div>
+    <div style="margin-top:12px">${check('通知單說明加上：全程錄音錄影、未成年得由家長陪同、無正當理由不到場的效果、保密（準則第39、41條）', 'c:訪談.法定說明')}</div>
+    <div style="margin-top:6px">${check('最後附「文件簽收紀錄表」（學生領取通知單時當場簽名，留校存查）', 'c:訪談.簽收表')}</div>
     <ul class="warns" data-w="interview"></ul>
     <div class="gen"><button class="btn primary" type="button" data-gen="interview_notice">產生全部 ${P.length} 份通知單（Word）</button></div></div>`;
   },
@@ -628,7 +637,7 @@ function build(key, c, opt = {}) {
       學校簡稱: s.學校簡稱 || s.學校全銜, 小組名稱: s.小組名稱 || '防制校園霸凌因應小組', 學年度: schoolYearOf(P[0]?.p.日期), 學期: semesterOf(P[0]?.p.日期), 訪談地點: I.地點, 聯絡人: s.聯絡人, 聯絡電話: s.聯絡電話, 法定說明: !!I.法定說明,
       受訪者: P.map(({ p }) => { const t = timeParts(p.時間); const day = dateOK(p.日期) ? `${roc(p.日期)}（${wk(p.日期)}）` : '＿＿＿年＿＿月＿＿日（＿）';
         return { 姓名: p.姓名, 案號: p.案號 || c.案號, 訪談日期: roc(p.日期), 訪談星期: wk(p.日期), 訪談時間: day + (t.時段 ? tmText(p.時間) : '＿＿午＿＿時＿＿分'),
-        學年度: schoolYearOf(p.日期), 學期: semesterOf(p.日期), 時段: t.時段, 訪談時: t.時, 訪談分: t.分, 繳回時間: dateOK(I.繳回期限) ? roc(I.繳回期限) : '＿＿月＿＿日', 收件日期: roc(I.收件日期), 填寫年: rocYear(p.日期) || rocYear(isoToday()) }; }) } };
+        學年度: schoolYearOf(p.日期), 學期: semesterOf(p.日期), 時段: t.時段, 訪談時: t.時, 訪談分: t.分, 繳回時間: dateOK(I.繳回期限) ? roc(I.繳回期限) : '＿＿月＿＿日', 收件日期: roc(I.收件日期), 填寫年: fillYear(I, p) }; }), 簽收表: !!I.簽收表 } };
   }
   throw new Error('unknown doc ' + key);
 }

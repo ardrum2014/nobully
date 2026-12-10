@@ -1,0 +1,10 @@
+# 避免把含個資的檔案上傳到 GitHub
+*.json
+*.zip
+*.ics
+*_訪談工作通知單*.docx
+*_審查小組會議紀錄*.docx
+*通知函*.docx
+*簽到表*.docx
+# 範本原始檔要保留
+!templates/*.docx
