@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>霸凌事件表件產生器</title>
+<meta name="description" content="校園霸凌事件處理表件產生器：填一次案件資料，自動產生審查小組會議紀錄、受理或不受理通知函、處理小組簽到表、訪談工作通知單等 Word 文件。資料只存在使用者自己的瀏覽器。">
+<style>
+/* VOICE: 安靜、可靠的公務工具，像一份整理好的卷宗。
+   IDEA: 案件卷宗夾——左邊是案件索引，右邊是依流程排好的表件分頁。
+   PICTURE: 頂端的流程軌道（檢舉→審查→通知→處理小組→訪談），每一站顯示完成狀態。
+   COLOUR and TYPE: 白底、墨黑字、鋼灰面板、一個深藍綠做主要動作、紅色只用於提醒。系統內建中文字型（不連外）。
+   LAYOUT: 左側案件清單，右側單欄表單；手機時清單收到上方。 */
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#121518);--panel:light-dark(#eef1f3,#1b2024);--line:light-dark(#d5dbe0,#2c333a);
+ --ink:light-dark(#111418,#e9edf0);--mute:light-dark(#5b6570,#9aa6b1);--brand:light-dark(#0f5c63,#5cc3cb);
+ --brand-ink:light-dark(#ffffff,#071a1c);--warn:light-dark(#c4210f,#ff7b6b);
+ --ok:light-dark(#1d7a46,#6fd39b);--field:light-dark(#ffffff,#161a1e);--fline:light-dark(#8a96a3,#6b7682);
+ --amber:light-dark(#8a5a00,#f3c25b);--amber-bg:light-dark(#fff4d6,#3a2c0c);--red-bg:light-dark(#fdecea,#3a1b17);--ok-bg:light-dark(#e3f4ea,#173326)}
+@supports not (color:light-dark(#000,#fff)){:root{--bg:#fff;--panel:#eef1f3;--line:#d5dbe0;--ink:#111418;--mute:#5b6570;--brand:#0f5c63;--brand-ink:#fff;--warn:#c4210f;--ok:#1d7a46;--field:#fff;--fline:#8a96a3;--amber:#8a5a00;--amber-bg:#fff4d6;--red-bg:#fdecea;--ok-bg:#e3f4ea}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Microsoft JhengHei","PingFang TC","Noto Sans TC","Noto Sans CJK TC",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{line-height:1.25;margin:0;text-wrap:balance}
+html{scroll-padding-top:90px}
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;padding:14px max(3vw,16px);border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:5}
+@media(max-width:820px){.top{position:static}.top nav{margin-left:0}}
+#caseSearch{width:100%;min-height:40px;padding:6px 10px;border:1px solid var(--fline);border-radius:8px;background:var(--field);font-size:16px}
+.choice small{font-size:12px}
+.top h1{font-size:20px;font-weight:700}
+.top .sub{color:var(--mute);font-size:13px}
+.top nav{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.btn{min-height:40px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:15px;white-space:nowrap}
+.btn:hover{border-color:var(--mute)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.case:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.btn.primary{background:var(--brand);color:var(--brand-ink);border-color:var(--brand);font-weight:500}
+.btn.small{min-height:34px;padding:4px 10px;font-size:14px}
+.btn.danger{color:var(--warn)}
+.btn[aria-pressed=true]{background:var(--panel);border-color:var(--ink)}
+</style>
+<header class="top">
+  <div>
+    <h1>霸凌事件表件產生器</h1>
+    <div class="sub">依臺南市教育局表件 · 資料只存在這台電腦的瀏覽器</div>
+  </div>
+  <nav>
+    <button class="btn" id="navSettings" type="button">學校設定</button>
+    <button class="btn" id="navBackup" type="button">備份與還原</button>
+    <button class="btn" id="navHelp" type="button">使用說明</button>
+  </nav>
+</header>
+
+<style>
+.wrap{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:calc(100vh - 70px)}
+.side{background:var(--panel);border-right:1px solid var(--line);padding:18px 14px;display:flex;flex-direction:column;gap:10px}
+.side h2{font-size:14px;color:var(--mute);font-weight:500}
+.case{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:8px;border:1px solid transparent;background:transparent;cursor:pointer}
+.case:hover{background:var(--bg)}
+.case[aria-current=true]{background:var(--bg);border-color:var(--line);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.case b{display:block;font-size:15px}
+.case span{display:block;font-size:13px;color:var(--mute)}
+.case .badge{margin-top:5px}
+.sortby{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
+.sortby select{min-height:34px;padding:2px 6px;border:1px solid var(--fline);border-radius:6px;background:var(--field);font-size:14px;width:auto}
+.badge{display:inline-block;font-size:12px;line-height:1.4;padding:2px 8px;border-radius:6px;background:var(--panel);color:var(--mute);white-space:nowrap}
+.badge.ok{background:var(--ok-bg);color:var(--ok)}.badge.warn{background:var(--amber-bg);color:var(--amber)}.badge.bad{background:var(--red-bg);color:var(--warn)}
+.banner{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-radius:10px;margin-bottom:16px;background:var(--amber-bg);color:var(--amber);font-size:15px}
+.banner.bad{background:var(--red-bg);color:var(--warn)}
+.banner .btn{color:var(--ink)}
+.empty{color:var(--mute);font-size:14px;padding:8px 4px}
+main{padding:22px max(3vw,16px) 80px;max-width:1080px;width:100%}
+@media(max-width:820px){.wrap{grid-template-columns:1fr}.side{border-right:0;border-bottom:1px solid var(--line)}#caseList{display:flex;gap:8px;overflow-x:auto}.case{min-width:170px}}
+</style>
+<div class="wrap">
+  <aside class="side">
+    <button class="btn primary" id="newCase" type="button">＋ 新增案件</button>
+    <h2>案件</h2>
+    <input type="search" id="caseSearch" placeholder="搜尋案號、姓名或簡稱" aria-label="搜尋案件">
+    <label class="sortby">排序 <select id="caseSort" aria-label="案件排序"><option value="due">最近期限</option><option value="new">最新建立</option></select></label>
+    <div id="caseList"></div>
+    <button class="btn small" id="icsAll" type="button" hidden>全部期限加入行事曆</button>
+  </aside>
+  <main id="main"><div class="card"><h3>網站還沒有載入完成</h3><p>如果一直停在這個畫面：請在壓縮檔上按右鍵選「全部解壓縮」，再打開資料夾裡的 index.html；或改用網址版。index.html、app.js、templates.js、holidays.js 與 lib 資料夾必須放在同一個資料夾。</p></div></main>
+</div>
+
+<style>
+.welcome{max-width:760px}
+.welcome h2{font-size:32px;margin-bottom:10px}
+.welcome p{color:var(--mute);max-width:62ch}
+.steps0{display:grid;gap:12px;margin:22px 0;padding:0;list-style:none;counter-reset:s}
+.steps0 li{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:start;padding:14px;border:1px solid var(--line);border-radius:10px}
+.steps0 li::before{counter-increment:s;content:counter(s);width:32px;height:32px;border-radius:50%;background:var(--panel);display:grid;place-items:center;font-weight:700}
+.steps0 b{display:block}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+/* 流程軌道 */
+.rail{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;margin:16px 0 22px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.rail button{position:relative;border:0;background:var(--bg);padding:12px 10px 12px 14px;text-align:left;cursor:pointer;border-right:1px solid var(--line)}
+.rail button:last-child{border-right:0}
+.rail button[aria-current=true]{background:var(--panel)}
+.rail button[aria-current=true]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--brand)}
+.rail small{display:block;color:var(--mute);font-size:12px}
+.rail strong{display:block;font-size:15px;line-height:1.3}
+.rail i{font-style:normal;font-size:12px;display:inline-block;margin-top:4px;padding:1px 8px;border-radius:99px;background:var(--panel);color:var(--mute)}
+.rail i.done{background:light-dark(#e3f4ea,#173326);color:var(--ok)}
+.rail i.skip{opacity:.6}
+@media(max-width:900px){.rail{grid-template-columns:repeat(6,minmax(118px,1fr));overflow-x:auto}}
+.rail i.warn{background:var(--amber-bg);color:var(--amber)}.rail i.bad{background:var(--red-bg);color:var(--warn)}
+</style>
+
+<style>
+.casehead{display:flex;gap:8px 12px;align-items:flex-end;flex-wrap:wrap}
+.casehead h2{font-size:30px}
+.casehead .meta{color:var(--mute);font-size:14px}
+.card{border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:18px;background:var(--bg)}
+.card h3{font-size:20px;margin-bottom:4px}
+.card .hint{color:var(--mute);font-size:14px;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px 16px}
+.grid .wide{grid-column:1/-1}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+label.f>span{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+label.f em{font-style:normal;color:var(--warn)}
+input[type=text],input[type=date],input[type=time],input[type=datetime-local],input[type=number],select,textarea{width:100%;min-height:42px;padding:8px 10px;border:1px solid var(--fline);border-radius:8px;background:var(--field);font-size:16px;color:var(--ink)}
+textarea{min-height:84px;resize:vertical;line-height:1.5}
+.derive{font-size:13px;color:var(--brand);min-height:1em}
+.derive.bad{color:var(--warn)}
+.choice{display:flex;gap:8px;flex-wrap:wrap}
+.choice label{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;min-height:42px;color:var(--ink)}
+.choice input{width:18px;height:18px;accent-color:var(--brand)}
+.choice label:has(input:checked){border-color:var(--brand);background:light-dark(#e8f3f4,#13292b)}
+.warns{list-style:none;padding:10px 14px;margin:14px 0 0;border-radius:8px;background:light-dark(#fff1ee,#341a16);color:var(--warn);font-size:14px}
+.warns:empty{display:none}
+.warns li::before{content:"！";font-weight:700;margin-right:4px}
+.gen{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px;padding-top:16px;border-top:1px dashed var(--line)}
+.gen .note{font-size:13px;color:var(--mute)}
+.law{font-size:13px;color:var(--mute);background:var(--panel);border-radius:8px;padding:10px 12px;margin-top:10px}
+</style>
+
+<style>
+table.t{width:100%;border-collapse:collapse;font-size:15px}
+table.t th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;padding:6px 6px;border-bottom:1px solid var(--line)}
+table.t td{padding:6px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.t input[type=text],table.t input[type=date],table.t input[type=time],table.t select{min-height:38px;padding:6px 8px}
+table.t td.c{text-align:center}
+table.t input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand)}
+.iconbtn{border:0;background:transparent;cursor:pointer;color:var(--mute);min-width:36px;min-height:36px;border-radius:6px;font-size:18px}
+.iconbtn:hover{background:var(--panel);color:var(--ink)}
+.sub-card{border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:14px}
+.sub-card h4{margin:0 0 10px;font-size:17px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:600px){table{font-size:13px}table.t.stack thead{display:none}table.t.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}table.t.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}table.t.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;white-space:normal;color:var(--mute);font-size:13px;padding-top:8px}table.t.stack td:empty{display:none}}
+/* 期限時間軸 */
+.tl{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.tl li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 12px;padding:14px 0;border-bottom:1px solid var(--line);align-items:start}
+.tl li:last-child{border-bottom:0}
+.tl .dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--fline);display:grid;place-items:center;font-size:13px;font-weight:700;margin-top:2px}
+.tl .dot.ok{border-color:var(--ok);background:var(--ok);color:var(--bg)}.tl .dot.warn{border-color:var(--amber);color:var(--amber)}.tl .dot.bad{border-color:var(--warn);background:var(--warn);color:var(--bg)}
+.tl .what b{display:block;font-weight:600}
+.tl .what small{display:block;color:var(--mute);font-size:13px}
+.tl .ins{grid-column:2/-1;display:flex;gap:8px 14px;flex-wrap:wrap;align-items:flex-end;margin-top:6px}
+.tl .ins label.f{min-width:190px;flex:0 1 230px}
+.tl li.na{opacity:.75}
+@media(max-width:600px){.tl li{grid-template-columns:28px minmax(0,1fr)}.tl li>.badge{grid-column:2}}
+</style>
+
+<style>
+dialog{border:1px solid var(--line);border-radius:12px;padding:0;max-width:min(720px,94vw);width:100%;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog .dh{display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+dialog .dh h3{font-size:19px}
+dialog .dh button{margin-left:auto}
+dialog .db{padding:18px;max-height:75vh;overflow:auto}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw;display:flex;gap:12px;align-items:center}
+.toast.show{opacity:1;pointer-events:auto}
+.toast button{border:1px solid currentColor;background:transparent;color:inherit;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:14px;white-space:nowrap}
+.cl{margin:0 0 6px;padding-left:1.3em}.cl li{margin:4px 0}
+.foot{color:var(--mute);font-size:13px;margin-top:30px;max-width:70ch}
+code{background:var(--panel);padding:1px 5px;border-radius:4px;font-size:14px}
+</style>
+
+<dialog id="dlg"><div class="dh"><h3 id="dlgTitle"></h3><button class="btn small" type="button" id="dlgClose">關閉</button></div><div class="db" id="dlgBody"></div></dialog>
+<dialog id="ask" aria-labelledby="askTitle"><div class="dh"><h3 id="askTitle"></h3></div><div class="db"><div id="askBody"></div><div class="row" style="margin-top:16px"><button class="btn primary" type="button" id="askOk"></button><button class="btn" type="button" id="askNo"></button></div></div></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
+
+<script src="lib/pizzip.min.js"></script>
+<script src="lib/docxtemplater.min.js"></script>
+<script src="templates.js"></script>
+<script src="holidays.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
